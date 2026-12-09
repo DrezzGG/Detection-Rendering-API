@@ -6,16 +6,25 @@
 MYMOD(
     DetectionRenderingAPI,
     Detection Rendering API,
-    1.2,
+    1.3,
     DrezzGG
 )
 
 static int gTitleOverlay = 0;
 static int gInfoOverlay = 0;
 
+void UpdateAPIOverlay(const char* text)
+{
+    if (gInfoOverlay != 0 && text != nullptr)
+    {
+        aml->SetOverlayText(gInfoOverlay, text);
+        logger->Info("API overlay updated");
+    }
+}
+
 void OnModLoad()
 {
-    logger->Info("Detection Rendering API v1.2 loaded");
+    logger->Info("Detection Rendering API v1.3 loaded");
 
     DialogStyle titleStyle;
     titleStyle.textSize = 20.0f;
@@ -40,16 +49,13 @@ void OnModLoad()
 
     gInfoOverlay = aml->AddOverlayText(
         "Rendering API: DETECTING...\n"
-        "OpenGL ES: WAITING FOR CONTEXT\n"
-        "Renderer: WAITING FOR CONTEXT\n"
-        "Vendor: WAITING FOR CONTEXT\n"
+        "OpenGL ES: WAITING...\n"
+        "Renderer: WAITING...\n"
+        "Vendor: WAITING...\n"
         "Vulkan: NOT CONFIRMED\n"
-        "Status: INITIALIZING",
+        "Status: WAITING FOR EGL",
         0.03f, 0.13f, &infoStyle
     );
-
-    logger->Info("Title overlay ID: %d", gTitleOverlay);
-    logger->Info("Info overlay ID: %d", gInfoOverlay);
 
     if (gTitleOverlay != 0)
         aml->ShowOverlay(gTitleOverlay);
@@ -58,8 +64,16 @@ void OnModLoad()
         aml->ShowOverlay(gInfoOverlay);
 
     if (gTitleOverlay == 0 || gInfoOverlay == 0)
+    {
         logger->Error("OVERLAY CREATION FAILED");
-    else
+        return;
+    }
+
+    logger->Info("PERMANENT OVERLAY READY");
+
+    StartAPIDetection();
+}
+   else
         logger->Info("PERSISTENT API OVERLAY READY");
 
     StartAPIDetection();
