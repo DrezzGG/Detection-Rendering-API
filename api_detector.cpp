@@ -1,129 +1,84 @@
+
 #include "api_detector.h"
 
 #include <mod/amlmod.h>
 #include <mod/logger.h>
 
-#include <dlfcn.h>
-#include <cstdio>
-#include <cstring>
-#include <cerrno>
-#include <string>
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
+#include <atomic>
 
-static std::string gLog;
+extern void UpdateAPIOverlay(const char*)
+    __attribute__((weak));
 
-static void AddLog(const std::string& line)
+static std::atomic<bool> gDetected(false);
+
+DECL_HOOK(
+    EGLBoolean,
+    eglMakeCurrent,
+    EGLDisplay display,
+    EGLSurface draw,
+    EGLSurface read,
+    EGLContext context
+)
 {
-    gLog += line + "\n";
-    logger->Info("%s", line.c_str());
-}
+    EGLBoolean result =
+        eglMakeCurrent(display, draw, read, context);
 
-static bool IsLibraryLoaded(const char* name)
-{
-    void* handle = dlopen(name, RTLD_NOW | RTLD_NOLOAD);
-    if (!handle) return false;
-    dlclose(handle);
-    return true;
-}
-
-static bool SaveTo(const char* directory)
-{
-    if (!directory || !directory[0])
-        return false;
-
-    char path[1024];
-
-    int n = snprintf(path, sizeof(path),
-        "%s%sapi.log",
-        directory,
-        directory[strlen(directory) - 1] == '/' ? "" : "/");
-
-    if (n <= 0 || n >= (int)sizeof(path))
-        return false;
-
-    aml->CreateDirRecursive(directory);
-
-    FILE* file = fopen(path, "wb");
-
-    if (!file)
+    if (result == EGL_TRUE &&
+        context != EGL_NO_CONTEXT &&
+        !gDetected.exchange(true))
     {
-        logger->Error("SAVE FAILED: %s | errno=%d | %s",
-            path, errno, strerror(errno));
-        return false;
+        const char* version =
+            (const char*)glGetString(GL_VERSION);
+
+        const char* renderer =
+            (const char*)glGetString(GL_RENDERER);
+
+        const char* vendor =
+            (const char*)glGetString(GL_VENDOR);
+
+        char info[1024];
+
+        snprintf(
+            info,
+            sizeof(info),
+            "Rendering API: OPENGL ES\n"
+            "OpenGL ES: %s\n"
+            "Renderer: %s\n"
+            "Vendor: %s\n"
+            "Vulkan: NOT CONFIRMED\n"
+            "Status: DETECTED",
+            version ? version : "UNKNOWN",
+            renderer ? renderer : "UNKNOWN",
+            vendor ? vendor : "UNKNOWN"
+        );
+
+        logger->Info("%s", info);
+
+        if (UpdateAPIOverlay)
+            UpdateAPIOverlay(info);
     }
 
-    size_t written = fwrite(gLog.data(), 1, gLog.size(), file);
-    fflush(file);
-    bool ok = written == gLog.size() && !ferror(file);
-    fclose(file);
-
-    if (ok && aml->FileExists(path))
-    {
-        logger->Info("API LOG VERIFIED: %s | size=%zu",
-            path, aml->FileSize(path));
-        return true;
-    }
-
-    logger->Error("FILE VERIFY FAILED: %s", path);
-    return false;
-}
-
-void DetectLoadedLibraries()
-{
-    AddLog("[LIBRARY DETECTION]");
-
-    AddLog(IsLibraryLoaded("libGTASA.so")
-        ? "libGTASA.so: LOADED"
-        : "libGTASA.so: NOT FOUND");
-
-    AddLog(IsLibraryLoaded("libEGL.so")
-        ? "libEGL.so: LOADED"
-        : "libEGL.so: NOT FOUND");
-
-    AddLog(IsLibraryLoaded("libvulkan.so")
-        ? "libvulkan.so: LOADED"
-        : "libvulkan.so: NOT FOUND");
-}
-
-void DetectOpenGLES()
-{
-    AddLog("[OPENGL ES]");
-    AddLog("EGL context detection: NOT IMPLEMENTED");
-}
-
-void DetectVulkan()
-{
-    AddLog("[VULKAN]");
-    AddLog("Vulkan instance detection: NOT IMPLEMENTED");
-}
-
-void WriteDetectionLog()
-{
-    AddLog("[SAVE DIAGNOSTIC]");
-    AddLog("Trying all available AML directories.");
-
-    bool a = SaveTo(aml->GetAndroidDataRootPath());
-    bool b = SaveTo(aml->GetAndroidDataPath());
-    bool c = SaveTo(aml->GetInternalModsPath());
-    bool d = SaveTo(aml->GetDataPath());
-
-    if (a || b || c || d)
-        logger->Info("At least one API log was saved.");
-    else
-        logger->Error("ALL API LOG LOCATIONS FAILED.");
+    return result;
 }
 
 void StartAPIDetection()
 {
-    gLog.clear();
+    void* eglHandle =
+        aml->GetLibHandle("libEGL.so");
 
-    AddLog("================================");
-    AddLog("Detection Rendering API v1.1");
-    AddLog("================================");
+    if (!eglHandle)
+    {
+        logger->Error("libEGL.so handle not found");
+        return;
+    }
 
-    AddLog("Detection started.");
+    HOOKSYM(
+        eglMakeCurrent,
+        eglHandle,
+        "eglMakeCurrent"
+    );
 
-    DetectLoadedLibraries();
-    DetectOpenGLES();
-    DetectVulkan();
-    WriteDetectionLog();
+    logger->Info("EGL detection hook installed");
 }
