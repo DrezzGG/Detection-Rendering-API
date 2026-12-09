@@ -11,13 +11,9 @@
 
 #include <string>
 #include <cstdio>
-#include <sys/stat.h>
-#include <cerrno>
+#include <cstring>
 
 static std::string gLog;
-
-static const char* LOG_PATH =
-    "/sdcard/Android/data/com.rockstargames.gtasa/api.log";
 
 static void AddLog(const std::string& line)
 {
@@ -40,23 +36,17 @@ void DetectLoadedLibraries()
 {
     AddLog("[LIBRARY DETECTION]");
 
-    AddLog(
-        IsLibraryLoaded("libGTASA.so")
+    AddLog(IsLibraryLoaded("libGTASA.so")
         ? "libGTASA.so: LOADED"
-        : "libGTASA.so: NOT FOUND"
-    );
+        : "libGTASA.so: NOT FOUND");
 
-    AddLog(
-        IsLibraryLoaded("libEGL.so")
+    AddLog(IsLibraryLoaded("libEGL.so")
         ? "libEGL.so: LOADED"
-        : "libEGL.so: NOT FOUND"
-    );
+        : "libEGL.so: NOT FOUND");
 
-    AddLog(
-        IsLibraryLoaded("libvulkan.so")
+    AddLog(IsLibraryLoaded("libvulkan.so")
         ? "libvulkan.so: LOADED"
-        : "libvulkan.so: NOT FOUND"
-    );
+        : "libvulkan.so: NOT FOUND");
 }
 
 void DetectOpenGLES()
@@ -71,32 +61,49 @@ void DetectVulkan()
     AddLog("Detection pending Vulkan instance inspection.");
 }
 
+static bool SaveLog(const char* basePath)
+{
+    if (!basePath || !basePath[0])
+        return false;
+
+    char path[512];
+
+    size_t len = strlen(basePath);
+    const char* separator =
+        (len > 0 && basePath[len - 1] == '/') ? "" : "/";
+
+    snprintf(path, sizeof(path), "%s%sapi.log",
+             basePath, separator);
+
+    bool result = aml->WriteBufferToFile(
+        path,
+        gLog.c_str(),
+        gLog.size()
+    );
+
+    if (result)
+        logger->Info("API log saved: %s", path);
+    else
+        logger->Error("Failed to save: %s", path);
+
+    return result;
+}
+
 void WriteDetectionLog()
 {
     AddLog("[STATUS] Initial detection completed.");
 
-    mkdir(
-        "/sdcard/Android/data/com.rockstargames.gtasa",
-        0777
-    );
+    AddLog("[LOG OUTPUT] Trying game data directory...");
 
-    FILE* file = fopen(LOG_PATH, "w");
-
-    if (!file)
-    {
-        logger->Info(
-            "Failed to create api.log. errno=%d",
-            errno
-        );
+    if (SaveLog(aml->GetAndroidDataRootPath()))
         return;
-    }
 
-    fwrite(gLog.c_str(), 1, gLog.size(), file);
+    AddLog("[LOG OUTPUT] Trying files directory...");
 
-    fflush(file);
-    fclose(file);
+    if (SaveLog(aml->GetAndroidDataPath()))
+        return;
 
-    logger->Info("api.log successfully written.");
+    logger->Error("ALL LOG OUTPUT PATHS FAILED!");
 }
 
 void StartAPIDetection()
