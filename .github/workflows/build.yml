@@ -1,0 +1,55 @@
+name: Build Detection Rendering API
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+
+      - name: Download AML SDK
+        run: |
+          mkdir -p .deps
+          git clone --depth 1 https://github.com/RusJJ/AndroidModLoader.git .deps/AndroidModLoader
+          cp -R .deps/AndroidModLoader/template_of_mod/mod ./mod
+
+      - name: Verify files
+        run: |
+          test -f Android.mk
+          test -f Application.mk
+          test -f main.cpp
+          test -f api_detector.cpp
+          test -f api_detector.h
+          test -f mod/amlmod.h
+          test -f mod/logger.cpp
+          test -f mod/config.cpp
+
+      - name: Build
+        run: |
+          mkdir -p build/libs
+          $ANDROID_NDK_HOME/ndk-build \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=Android.mk \
+            NDK_APPLICATION_MK=Application.mk \
+            NDK_OUT=build/obj \
+            NDK_LIBS_OUT=build/libs
+
+      - name: Upload ARM libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: Detection-Rendering-API
+          path: build/libs/
