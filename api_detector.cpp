@@ -16,7 +16,7 @@ static std::string gLog;
 static void AddLog(const std::string& line)
 {
     gLog += line + "\n";
-    Log("%s", line.c_str());
+    logger->Info("%s", line.c_str());
 }
 
 void DetectLoadedLibraries()
