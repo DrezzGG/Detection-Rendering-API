@@ -1,3 +1,4 @@
+
 #include "api_detector.h"
 
 #include <mod/amlmod.h>
@@ -9,9 +10,14 @@
 #include <vulkan/vulkan.h>
 
 #include <string>
-#include <sstream>
+#include <cstdio>
+#include <sys/stat.h>
+#include <cerrno>
 
 static std::string gLog;
+
+static const char* LOG_PATH =
+    "/sdcard/Android/data/com.rockstargames.gtasa/api.log";
 
 static void AddLog(const std::string& line)
 {
@@ -19,24 +25,35 @@ static void AddLog(const std::string& line)
     logger->Info("%s", line.c_str());
 }
 
+static bool IsLibraryLoaded(const char* name)
+{
+    void* handle = dlopen(name, RTLD_NOW | RTLD_NOLOAD);
+
+    if (!handle)
+        return false;
+
+    dlclose(handle);
+    return true;
+}
+
 void DetectLoadedLibraries()
 {
     AddLog("[LIBRARY DETECTION]");
 
     AddLog(
-        dlopen("libGTASA.so", RTLD_NOLOAD)
+        IsLibraryLoaded("libGTASA.so")
         ? "libGTASA.so: LOADED"
         : "libGTASA.so: NOT FOUND"
     );
 
     AddLog(
-        dlopen("libEGL.so", RTLD_NOLOAD)
+        IsLibraryLoaded("libEGL.so")
         ? "libEGL.so: LOADED"
         : "libEGL.so: NOT FOUND"
     );
 
     AddLog(
-        dlopen("libvulkan.so", RTLD_NOLOAD)
+        IsLibraryLoaded("libvulkan.so")
         ? "libvulkan.so: LOADED"
         : "libvulkan.so: NOT FOUND"
     );
@@ -57,6 +74,29 @@ void DetectVulkan()
 void WriteDetectionLog()
 {
     AddLog("[STATUS] Initial detection completed.");
+
+    mkdir(
+        "/sdcard/Android/data/com.rockstargames.gtasa",
+        0777
+    );
+
+    FILE* file = fopen(LOG_PATH, "w");
+
+    if (!file)
+    {
+        logger->Info(
+            "Failed to create api.log. errno=%d",
+            errno
+        );
+        return;
+    }
+
+    fwrite(gLog.c_str(), 1, gLog.size(), file);
+
+    fflush(file);
+    fclose(file);
+
+    logger->Info("api.log successfully written.");
 }
 
 void StartAPIDetection()
