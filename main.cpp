@@ -11,11 +11,11 @@ MYMOD(
 
 void OnModLoad()
 {
-    Log("================================");
-    Log("Detection Rendering API v1.0");
-    Log("Plugin loaded successfully");
-    Log("Starting rendering API detection...");
-    Log("================================");
+    logger->Info("================================");
+    logger->Info("Detection Rendering API v1.0");
+    logger->Info("Plugin loaded successfully");
+    logger->Info("Starting rendering API detection...");
+    logger->Info("================================");
 
     StartAPIDetection();
 }
